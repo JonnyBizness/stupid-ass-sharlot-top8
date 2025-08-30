@@ -1,4 +1,5 @@
 // this sucks LMAO
+// prob remove all this later
 
 function imgChanged(charDropdownId) {
     var charDropdown = document.getElementById(charDropdownId + "char");
@@ -156,6 +157,8 @@ function updateChars() {
 }
 
 function updateAlts(char, alt) {
+    console.log('updateAlts:', char, alt);
+    console.log('json:', json);
 	alt.innerHTML = "";
 	var game = document.getElementById('game').value;
 	if(json[game][char]) {

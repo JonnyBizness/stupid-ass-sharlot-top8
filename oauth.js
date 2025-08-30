@@ -15,8 +15,13 @@ function getCookie(name) {
 }
 
 function setCookie(name, value, days) {
+    console.log('should set cookie:', name, value, days);
     const expires = new Date(Date.now() + days * 864e5).toUTCString();
-    document.cookie = `${name}=${value}; domain=stupid-ass-sharlot-top8.pages.dev; expires=${expires}; path=/`;
+    if(window.location.hostname.includes('127.0.0.1')){
+        document.cookie = `${name}=${value}; expires=${expires}; path=/`;
+    }else{
+        document.cookie = `${name}=${value}; domain=stupid-ass-sharlot-top8.pages.dev; expires=${expires}; path=/`;
+    }
 }
 
 async function fetchToken(data) {
@@ -25,10 +30,17 @@ async function fetchToken(data) {
         body: JSON.stringify(data),
         headers: { 'Content-Type': 'application/json' }
     });
-    return response.json();
+    let tokenResponse = await response.json();
+    console.log('returned from fetch token:', tokenResponse);
+    setCookie('access_token', tokenResponse.access_token, tokenResponse.expires_in / 86400);
+    setCookie('refresh_token', tokenResponse.refresh_token, 30); // Assuming refresh token is valid for 30 days
+    setCookie('expires_in', Date.now() + tokenResponse.expires_in * 1000, tokenResponse.expires_in / 86400);
+    return tokenResponse;
 }
 
-async function refreshToken(refreshToken) {
+//request a fresh access token given a refresh token.
+async function refreshAccessToken(refreshToken) {
+    console.log()
     const data = {
         'client_id': CLIENT_ID,
         'client_secret': CLIENT_SECRET,
@@ -40,7 +52,9 @@ async function refreshToken(refreshToken) {
     return fetchToken(data);
 }
 
+//request a fresh access token.
 async function requestAccessToken() {
+    console.log('requestAccessToken');
     const data = {
         'client_id': CLIENT_ID,
         'client_secret': CLIENT_SECRET,
@@ -49,36 +63,53 @@ async function requestAccessToken() {
         'redirect_uri': REDIRECT_URI,
         'scope': scopes
     };
-    const tokenResponse = await fetchToken(data);
+    const tokenResponse = fetchToken(data);
+    console.log('requestAccessToken fetch token response:', tokenResponse);
 	if (tokenResponse.access_token == undefined) {
 		console.error(tokenResponse);
 		return;
 	}
-    setCookie('access_token', tokenResponse.access_token, tokenResponse.expires_in / 86400);
-    setCookie('refresh_token', tokenResponse.refresh_token, 30); // Assuming refresh token is valid for 30 days
-    setCookie('expires_in', Date.now() + tokenResponse.expires_in * 1000, tokenResponse.expires_in / 86400);
+    // setCookie('access_token', tokenResponse.access_token, tokenResponse.expires_in / 86400);
+    // setCookie('refresh_token', tokenResponse.refresh_token, 30); // Assuming refresh token is valid for 30 days
+    // setCookie('expires_in', Date.now() + tokenResponse.expires_in * 1000, tokenResponse.expires_in / 86400);
     return tokenResponse.access_token;
 }
 
+
+
+
+// ok main funciton regardless of anything should return a access token.
+// logic for if getting access token or refreshing is in here.
+
 async function getAccessToken() {
-    let accessToken = getCookie('access_token');
+    console.log('getting access token');
+
+    let accessToken = (getCookie('access_token') == 'undefined' || !getCookie('access_token')) ? null  : getCookie('access_token');
     const refreshToken = getCookie('refresh_token');
     const expiresIn = getCookie('expires_in');
+    console.log('from cookies: ');
+    console.log({accessToken, refreshToken, expiresIn});
+    console.log('code(from url):', code);
 
     if (!accessToken && !code) {
+        console.log('no token, no code: start again.');
         window.location.href = `https://start.gg/oauth/authorize?response_type=code&client_id=${CLIENT_ID}&scope=${scopes}&redirect_uri=${encodeURIComponent(REDIRECT_URI)}`;
     } else if (accessToken && Date.now() > expiresIn) {
-        const tokenResponse = await refreshToken(refreshToken);
+        const tokenResponse = refreshAccessToken(refreshToken);
         accessToken = tokenResponse.access_token;
-        setCookie('access_token', accessToken, tokenResponse.expires_in / 86400);
-        setCookie('expires_in', Date.now() + tokenResponse.expires_in * 1000, tokenResponse.expires_in / 86400);
-    } else if (!accessToken && code) {
+        // setCookie('access_token', accessToken, tokenResponse.expires_in / 86400);
+        // setCookie('expires_in', Date.now() + tokenResponse.expires_in * 1000, tokenResponse.expires_in / 86400);
+    } else if (!accessToken && code) {        
         accessToken = await requestAccessToken();
     }
+    console.log('returning');
 
     return accessToken;
 }
 var accessToken;
 (async () => {
 	accessToken = await getAccessToken();
+    console.log('access token in oauth.js async go:', accessToken);
+    // oh im dumb. local storage cookies arn't the one for this mess.ok.
 })();
+
